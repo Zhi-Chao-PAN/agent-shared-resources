@@ -91,3 +91,19 @@ scenario('refuse invalid review options without mutating a selection',f=>{
     ['recover','--expect-plan','0'.repeat(64)],['doctor','--operation','apply'],
   ])refuse(f,args,/operation|expect-plan|requires/);
 });
+
+scenario('preserve non-ASCII skill trees, binary assets and empty directories',f=>{
+  const source=path.join(f.root,'fixtures/demo-skill');
+  const nested=path.join('中文 docs','dernière');
+  const bytes=Buffer.from([0,255,128,10]);
+  fs.mkdirSync(path.join(source,nested,'empty'),{recursive:true});
+  fs.writeFileSync(path.join(source,nested,'data.bin'),bytes);
+  const plan=preview(f);
+  f.run(['apply',...scope,'--expect-plan',plan.planId]);
+  assert.ok(fs.statSync(path.join(f.skill(),nested,'empty')).isDirectory());
+  assert.deepEqual(fs.readFileSync(path.join(f.skill(),nested,'data.bin')),bytes);
+  assert.equal(preview(f).changes,0);
+  f.run(['rollback',...scope]);
+  assert.ok(!fs.existsSync(f.skill()));
+  assert.deepEqual(fs.readFileSync(path.join(source,nested,'data.bin')),bytes);
+});

@@ -33,7 +33,8 @@ const digest=data=>crypto.createHash('sha256').update(data).digest('hex');
 export class CliFixture {
   constructor(name){
     this.name=name;this.events=[];this.children=[];
-    this.base=fs.mkdtempSync(path.join(os.tmpdir(),'ars-cli-'));
+    // Match the manager and Node's module loader when TMPDIR is an alias.
+    this.base=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'ars-cli-')));
     this.root=path.join(this.base,'repo');this.home=path.join(this.base,'fresh home 中文');
     this.temp=path.join(this.base,'tmp');
     for(const p of [this.root,this.home,this.temp])fs.mkdirSync(p);

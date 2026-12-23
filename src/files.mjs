@@ -41,6 +41,20 @@ export function atomic(file,text,expected) {
     if(fs.existsSync(temp))fs.unlinkSync(temp);
   }
 }
+// The caller checks both source and staged tree hashes. Copy only regular
+// files and explicit directories so a partial stage is never silently reused.
+export function stageSkill(source,stage) {
+  if(!fs.lstatSync(source).isDirectory())throw new Error('Expected a regular Skill directory');
+  fs.mkdirSync(stage,{mode:0o700});
+  for(const name of fs.readdirSync(source)) {
+    const from=path.join(source,name),to=path.join(stage,name);
+    const entry=fs.lstatSync(from);
+    if(entry.isDirectory())stageSkill(from,to);
+    else if(entry.isFile())fs.copyFileSync(from,to,fs.constants.COPYFILE_EXCL);
+    else throw new Error('Skill contains a link or special file: '+name);
+  }
+}
+
 export function tree(directory) {
   noLinks(directory);
   if(!fs.existsSync(directory))return null;

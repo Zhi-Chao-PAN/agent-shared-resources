@@ -4,7 +4,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import {CLIENTS,clientPaths,nativeKeys,serverValue} from './clients.mjs';
 import {parse,get,equal,transform,ResourceConflict} from './format.mjs';
-import {read,hash,tree,noLinks,within,overlaps,targetKey,atomic} from './files.mjs';
+import {read,hash,tree,noLinks,within,overlaps,targetKey,stageSkill,atomic} from './files.mjs';
 
 export const CONFIG='agent-resources.local.json';
 export function nameOK(value) {
@@ -230,7 +230,7 @@ export class Manager {
       fs.mkdirSync(path.dirname(op.path),{recursive:true,mode:0o700});
       const stage=path.join(path.dirname(op.path),'.'+path.basename(op.path)+'.ars-stage-'+id);
       noLinks(stage);
-      if(!fs.existsSync(stage))fs.cpSync(op.source,stage,{recursive:true,errorOnExist:true,force:false});
+      if(!fs.existsSync(stage))stageSkill(op.source,stage);
       if(tree(stage)!==op.after)throw new Error('Incomplete/edited staging directory retained: '+stage);
       if(tree(op.path)!==null)throw new Error('Skill target appeared concurrently');
       fs.renameSync(stage,op.path);
