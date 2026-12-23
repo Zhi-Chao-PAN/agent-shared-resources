@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Refuse native writes into selected or recorded Skill source trees, including scoped publication and recovery.
+- Check target overlap against existing and pending ownership, including scoped operations and portable case/Unicode aliases; protect manager-state aliases.
+- Build each native config plan from one snapshot so concurrent edit/revert cannot create an internally inconsistent pending transaction.
+- Reject Windows drive and backslash UNC client path overrides on POSIX hosts before writing settings or ownership receipts.
+- Preflight every recovery target before resuming writes; retain per-write concurrency checks.
+- Reject ownership changes without corresponding operations, invalid existing-entry changes and no-op ownership claims.
+- Reject client/resource filters for whole-transaction recovery instead of silently ignoring them.
+- Allow an explicit apply to restore a removed managed MCP entry without stranding a pending transaction; leave unselected entries alone.
+- Keep trial test receipts and client settings in a synthetic home; document recovery failures and non-atomic manual upgrades.
 - Add an isolated `trial` command that exercises the real publisher, conflict refusal, rollback and recovery without touching a client home or invoking models.
 - Add bilingual first-trial guidance and a shareable report with no paths or configuration content.
 - Separate file checks from actual client discovery in compatibility feedback.

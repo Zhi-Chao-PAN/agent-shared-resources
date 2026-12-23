@@ -21,6 +21,8 @@ This tool keeps **one reviewed source library** and publishes only the resources
 
 Run `npm ci --ignore-scripts`, then `node bin/ars.mjs trial`. The real manager exercises preview, publish, conflicts, rollback and recovery inside disposable fixtures; it does not touch your client files or call a model. Review the eight-check JSON report, then follow the [first trial guide](docs/trial.md) before choosing a real client. On Windows use `npm.cmd ci --ignore-scripts`.
 
+To see which files would change, which already match and which would block publication, run the [preview-only example with a temporary home](docs/trial.md#preview-three-synthetic-files).
+
 ## What it does
 
 - **One library, many agents.** Select Skills and MCP servers per client from a single local manifest.
@@ -42,6 +44,8 @@ flowchart LR
   E --> G[stdio MCP child process]
   G --> H[Your own official account]
 ```
+
+**Concurrent writers:** stop clients or editors that may rewrite the manifest or target config before changing it with this tool. The final content check and file replacement are separate operations; a write in that interval can still be overwritten. The publisher lock does not coordinate external editors or `select`. See [the concurrency boundary](docs/design.md).
 
 ## Why not symlinks, dotfiles, or a copy script?
 
@@ -140,6 +144,10 @@ Eleven file-format adapters are covered by the test matrix. All clients start di
 
 These are **file-format defaults, not a promise that every version discovers them**. Windows paths for undocumented clients must be confirmed and set locally; the tool refuses to guess. See [compatibility and discovery](docs/compatibility.md).
 
+Path overrides must use the host filesystem's syntax. On macOS/Linux, Windows drive paths and backslash UNC paths are rejected instead of being interpreted as folders under your home; confirm and supply the local client path.
+
+Keep each client's native targets separate from other managed resources, selected or recorded Skill sources, and manager state. Conflict checks include existing ownership even for a scoped publish or recovery. Case-only and Unicode-normalization aliases are conservatively rejected on every filesystem.
+
 ## What is in the library
 
 Four reviewed third-party Skills ship with their original licenses, pinned sources, and content hashes:
@@ -214,7 +222,10 @@ To change a published Skill's content or an MCP launch command, roll back that r
 - Rollback removes only entries created by this tool that still match the published content.
 - Identical resources that already existed are never claimed or removed.
 - Backups, receipts, pending transactions, and OAuth caches live in `~/.agent-shared-resources/`, outside the repository.
-- A pending transaction blocks new publishes until `recover`; recovery stops if a native file was edited concurrently.
+- A pending transaction blocks new publishes until `recover`. Recovery checks every target before resuming writes and refuses inconsistent ownership records.
+- `recover` resumes the **whole recorded transaction**; `--client` and `--resource` are rejected. It checks again before each write, but cannot lock other applications.
+
+For upgrade steps and recovery errors, see [the quickstart troubleshooting table](docs/quickstart.md#troubleshooting). Rollback followed by apply remains two separate transactions, with a possible gap in resource availability; automatic upgrades are not implemented.
 
 ## Safety boundaries
 

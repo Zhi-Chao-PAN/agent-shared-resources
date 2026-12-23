@@ -2,6 +2,8 @@ import * as jsonc from 'jsonc-parser';
 import * as toml from 'smol-toml';
 import * as yaml from 'js-yaml';
 
+export class ResourceConflict extends Error {}
+
 export function equal(a,b) {return JSON.stringify(sorted(a))===JSON.stringify(sorted(b));}
 function sorted(a) {
   if(Array.isArray(a))return a.map(sorted);
@@ -70,7 +72,7 @@ function marked(layout,name,value,eol) {
 
 export function transform(text,layout,name,keys,value,{remove=false}={}) {
   const doc=parse(text,layout),existing=get(doc,layout,name,keys);
-  if(existing!==undefined&&!equal(existing,value))throw new Error('Managed entry differs; preserving it: '+name);
+  if(existing!==undefined&&!equal(existing,value))throw new ResourceConflict('Managed entry differs; preserving it: '+name);
   if(remove&&existing===undefined)return text;
   if(!remove&&existing!==undefined)return text;
   const eol=text?.includes('\r\n')?'\r\n':'\n';let next;

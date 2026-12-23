@@ -19,4 +19,28 @@ Windows 的 CI 可以验证真实 Windows 文件行为，包括 junction 与复�
 
 ## Isolated first trial
 
-`node bin/ars.mjs trial` runs eight real-manager checks against temporary fixtures, including conflict refusal and recovery. `npm test` also verifies that it leaves the repository manifest and real publication receipt unchanged and rejects a home override. CI runs this coverage on each OS/Node combination. This does not verify actual client discovery or model invocation.
+`node bin/ars.mjs trial` runs eight real-manager checks against temporary fixtures, including conflict refusal and recovery. `npm test` uses synthetic home sentinels for the trial checks, never reads the real publication receipt, and verifies rejection of a trial home override. CI runs this coverage on each OS/Node combination. This does not verify actual client discovery or model invocation.
+
+## Recovery regression coverage
+
+Offline regressions cover a conflict in a later target before any resumed writes, missing publish/removal operations, inconsistent ownership changes, no-op ownership claims, rejected recovery filters, resumed partial rollback, explicit rollback/apply upgrades, native path boundaries and a parent replaced by a symlink/junction. The fixtures contain synthetic Skills and never-executed MCP commands. Injected transaction failures are not power-loss or filesystem durability tests.
+
+JSON, TOML and YAML fixtures also cover reapplying an owned MCP entry removed by a client. Scoped publication must leave other removed or user-modified entries alone.
+
+Transaction regressions also cover scoped writes overlapping older ownership, two adapters claiming one native config, case/Unicode-normalization aliases, manager-state aliases, and an edit/revert between planning reads. Recovery rejects overlapping recorded targets before writing. These are synthetic filesystem fixtures, not live client tests; the portable alias policy is deliberately conservative on case-sensitive filesystems.
+
+Additional fixtures reject native writes into selected or recorded Skill sources, including scoped publication and recovery. Unselected, unrecorded source directories are not inventoried.
+
+These tests do not establish actual client discovery, model invocation, signed receipt integrity or automatic upgrade support. A local test run on one OS/Node version does not establish a new six-combination CI result.
+
+## CLI process-level regression scenarios
+
+`node --test tests/cli-workflows.test.mjs` invokes the executable in a fresh synthetic home and copied product fixture for every scenario. It covers first initialization, repeated commands, existing JSONC/TOML/YAML configurations, explicit rollback/republication upgrades, unknown manifest versions, empty filters, concurrent selections, concurrent publishers, real process termination and recovery, and preservation of user edits. MCP command strings are inert fixtures and never executed.
+
+The failure harness pauses a child at selected file-read or rename boundaries, then uses a second CLI process or terminates the first process with `SIGKILL`. This is controlled process-level fault injection, not a power-loss test, independent reviewer, or live-client acceptance. Stale locks are removed only after the harness observes its own terminated child exiting. Each child uses an isolated `os.homedir()` preload; the test does not reassign the host HOME environment variable.
+
+For local evidence collection, set `ARS_CLI_EVIDENCE_DIR` to an empty test-output directory. Each scenario records command arguments, exit status, stdout/stderr, synthetic manifest/native-file snapshots, assertion results and termination boundaries. These traces contain only synthetic fixture data, but local paths remain local; do not upload them without review. Fixtures are removed after child processes exit.
+
+CLI argument regressions also cover every informational command/alias, initialization, selection and scoped operations with empty or unsupported filters. Empty home overrides must not redirect publication into the current working directory.
+
+Controlled pre-rename probes are diagnostic counterexamples, not safety passes. A refusal before the optimistic check and preservation after process termination do not establish protection against a later external write. The documented final-read-to-rename race remains for both manifests and native configs. Independent review and native platform execution must be reported separately from these author-side tests.

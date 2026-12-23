@@ -17,6 +17,14 @@ export function noLinks(file) {
 export function within(parent,file) {
   const rel=path.relative(parent,file);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel);
 }
+
+// Reserve case-only and Unicode-normalization aliases on every platform, even
+// where the filesystem would allow both. Keep within() strict for confinement.
+export const targetKey=file=>path.resolve(file).normalize('NFC').toLowerCase();
+export function overlaps(a,b) {
+  const left=targetKey(a),right=targetKey(b);
+  return left===right||within(left,right)||within(right,left);
+}
 export function atomic(file,text,expected) {
   noLinks(file);
   if(read(file)!==expected)throw new Error('Concurrent file edit; nothing overwritten: '+file);

@@ -26,6 +26,9 @@ export function clientPaths(id, options, home, platform=process.platform) {
     const value=override??fallback;
     if(!value) throw new Error(id+': native path is not established; provide a local override');
     if(typeof value!=='string'||!value||value.includes('\0')) throw new Error('Invalid client path');
+    // Resolution uses the host filesystem, even when platform selects a test
+    // adapter. Do not turn a foreign drive/UNC path into a POSIX home child.
+    if(path.sep==='/'&&(/^[A-Za-z]:/.test(value)||(path.win32.isAbsolute(value)&&!path.isAbsolute(value))))throw new Error('Windows-style client path is not supported on this host; provide a local path override');
     return path.resolve(home,value);
   };
   return {...c,

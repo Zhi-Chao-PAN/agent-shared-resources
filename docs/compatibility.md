@@ -18,6 +18,8 @@
 
 没有证据证明 Windows 某个客户端实际读取哪个文件时，工具会拒绝套用 Mac 路径。请在该客户端的原生设置中确认路径，然后写入自己的 `agent-resources.local.json`。不会自动改 skill-filesystem、MiniMax 外部源、账号或授权设置。
 
+路径按当前宿主文件系统解析，不会自动转换另一系统的路径。macOS/Linux 会拒绝 `C:\...`、`C:/...`、`C:...` 和 `\\server\share\...` 等 Windows 写法；它们不能作为 home 下的相对目录发布。从另一台机器复制本地清单时，请重新确认 `mcpFile` 和 `skillsDir`。这项检查不代表已完成 Windows 客户端实测。
+
 Claude Code 只发布**用户级**配置：`~/.claude.json` 顶层的 `mcpServers` 与 `~/.claude/skills`。项目级 `.mcp.json`、项目内 `.claude/settings.local.json` 和权限规则不会被读取或改写；若你使用 `claude mcp add` 的 project / local scope，二者互不影响。`~/.claude.json` 还保存会话等私有状态，工具按目标键编辑并保留其余内容。
 
 ## Qoder 的公共目录发现

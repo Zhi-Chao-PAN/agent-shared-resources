@@ -155,12 +155,16 @@ Suppose you change the Context7 version or update a Skill source. The publicatio
 
 ```sh
 node bin/ars.mjs rollback --client qoder-cn --resource shared-context7
-node bin/ars.mjs apply --client qoder-cn
+node bin/ars.mjs plan --client qoder-cn --resource shared-context7
+node bin/ars.mjs apply --client qoder-cn --resource shared-context7
+node bin/ars.mjs doctor --client qoder-cn --resource shared-context7
 ```
 
 Rollback removes only the unchanged entry created by this tool. If you edited the published Skill or the MCP entry yourself, rollback refuses and leaves your work in place; reconcile it manually before retrying.
 
-To remove everything selected for one client:
+Keep the old source revision and receipts until the new version is verified. Keep the old client path overrides while rolling back; changing them first makes the receipt path check refuse the operation. These are two separate transactions: if the new publish fails, the resource may remain absent. There is no automatic upgrade or automatic restoration of the old version. Reconcile a pending transaction before changing sources or retrying publication.
+
+To remove the unchanged resources owned by this tool for one client:
 
 ```sh
 node bin/ars.mjs rollback --client claude
@@ -198,13 +202,20 @@ The `name:` field in `SKILL.md` must equal `my-reviewed-skill`. Relative paths r
 
 | Symptom | What to check |
 |---|---|
-| `Interrupted publication exists; run recover first` | Run `node bin/ars.mjs recover`. If a native file was edited concurrently, recovery stops and preserves the file; reconcile manually. |
+| `Interrupted publication exists; run recover first` | Keep the recorded sources, path overrides, receipts and backups intact. Run `node bin/ars.mjs recover` to resume the whole recorded transaction. Recovery is not rollback. |
+| `recover resumes the whole pending transaction` | Client/resource filters cannot limit recovery and are rejected before configuration access. Review the entire pending transaction before using plain `recover`. |
+| `Concurrent target edit; recovery stopped` | All targets are checked before resuming writes. Preserve the current edited file and the pending receipt; compare with the recorded before/after state. Do not delete state or restore a whole private config to force success. Concurrent edits after preflight can still stop a partially resumed transaction. |
+| `Pending ownership change`, `Pending config changes existing ownership`, or `Pending operation is a no-op` | The recorded operations and ownership do not agree. No new native writes are started for these validation failures. Preserve the receipt, source revision and backups for diagnosis; do not manually discard pending state or retry with a forced overwrite. |
 | `Another publisher holds the lock` | Check for a running `ars` process. Only remove a stale `~/.agent-shared-resources/publish.lock` after confirming nothing is publishing. |
 | `Windows path needs an explicit local override` | The client's Windows location is not documented; set `mcpFile` / `skillsDir` in the local manifest after confirming the path in the client. |
+| `Windows-style client path is not supported on this host` | A Windows drive or backslash UNC path was supplied on macOS/Linux. Confirm the native client location and set a local `mcpFile` / `skillsDir`; paths are not automatically translated between systems. |
+| `Overlapping publication targets` | Check the named clients/resources and native paths, including existing ownership. Do not place a config inside a managed Skill or share one file across adapters. Case-only and Unicode-normalization aliases are refused even on case-sensitive filesystems. Preserve existing receipts, pending state and backups; do not discard ownership to force publication. |
+| `Native target overlaps a Skill source` | Keep reviewed Skill sources separate from native destinations. Preserve the source and receipts while checking path overrides; do not move sources or edit pending state to force an existing transaction through. |
 | `Skill differs; private edits preserved` | Roll back the owned old version first, or intentionally keep your copy and remove the resource from the selection. |
-| `Owned entry changed; rollback refused` | You edited the managed config entry. Keep your edit, remove the stale receipt only with a manual review, or reconcile the entry yourself. |
+| `Owned entry changed; rollback refused` | Keep a separate copy of your edit and compare only the managed entry with the receipt. Retain the receipt and backups while reconciling; do not clear ownership or restore the entire settings file to bypass the refusal. |
 | `Optional runtime missing` | Install `runtimes/` dependencies or remove that MCP from the selection. |
 | `doctor` passes but the client sees nothing | Open a new session, confirm the client version's native path, and check for duplicate discovery from a common directory. |
+| A managed MCP entry was removed by the client | If you want it restored, review `plan --client <id> --resource <name>`, then explicitly `apply` the same scope. Unselected entries are left as they are. No background repair runs. |
 | `doctor` reports changes after a client update | The native file changed underneath the receipt. Inspect the difference; roll back or reconcile rather than forcing a whole-file restore. |
 
 ## Safety checklist
@@ -217,3 +228,15 @@ The `name:` field in `SKILL.md` must equal `my-reviewed-skill`. Relative paths r
 - [ ] I know that `apply` does not start, authorize, or test an MCP server for me.
 
 Next: [compatibility and discovery](compatibility.md) · [MCP setup](mcp.md) · [design and recovery](design.md) · [validation boundaries](validation.md).
+
+## Selection validation and CLI recovery
+
+`select` validates the proposed manifest in memory before committing it. Invalid selections leave the previous manifest intact. If another writer changes the manifest during validation, the command refuses the stale write; read the latest selection and retry. A failed validation never restores an old copy over a newer writer's configuration.
+
+An explicitly empty `--client ""` or `--resource ""` is invalid. Omit a filter only when you intend the documented wider scope; do not pass an empty shell variable as a filter. `rollback` still requires a nonempty client or resource.
+
+After a terminated publisher, preserve the manifest, receipt, sources, staging directories and backups. Check that no publisher is running before removing only the stale `publish.lock` directory. Run unfiltered `recover`, then a scoped `doctor`. An active publisher's lock must not be removed. Recovery resumes the recorded transaction; it does not undo it. Resolve conflicting user edits by comparing the recorded before/after state and retaining a separate copy of those edits. Do not delete the receipt to bypass a conflict.
+
+`init`, `help`/`--help`, `version`/`--version`, `clients` and `resources` accept no flags. `select` accepts only `--client`, `--skills`, `--mcp` and `--home`; `--resource` is not a selection filter. Unsupported flags are rejected instead of silently ignored. An empty `--home ""` is rejected before configuration access; omit it for the user home, or supply an explicit nonempty override.
+
+Stop other manifest/config writers before mutation. The final read and rename are separate operations: an external edit in that window can be overwritten even when the command reports success. A publisher lock does not synchronize an external editor or `select`. Terminating selection after its temporary file is prepared preserves the original manifest, but may leave an unreferenced `.ars-...` temporary file; inspect it before any manual cleanup.

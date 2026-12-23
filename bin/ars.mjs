@@ -13,11 +13,17 @@ const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
 const [command='help',...args]=process.argv.slice(2),flags={};
 try {
   for(let i=0;i<args.length;i+=2) {
-    if(!['--client','--resource','--skills','--mcp','--home'].includes(args[i])||args[i+1]===undefined)throw new Error('Invalid flag/value');
+    if(!['--client','--resource','--skills','--mcp','--home','--paths'].includes(args[i])||args[i+1]===undefined)throw new Error('Invalid flag/value');
     if(Object.hasOwn(flags,args[i]))throw new Error('Duplicate flag');flags[args[i]]=args[i+1];
   }
-  if(flags['--client']&&!CLIENTS[flags['--client']])throw new Error('Unknown client');
+  if(flags['--client']!==undefined&&!Object.hasOwn(CLIENTS,flags['--client']))throw new Error('Unknown client');
+  if(flags['--home']==='')throw new Error('Empty --home is not supported; omit it to use the user home');
+  const commandFlags={init:[],select:['--client','--skills','--mcp','--home'],help:[],'--help':[],version:[],'--version':[],clients:[],resources:[]};
+  if(Object.hasOwn(commandFlags,command))for(const flag of Object.keys(flags)) {
+    if(!commandFlags[command].includes(flag))throw new Error(flag+' is not supported by '+command);
+  }
   const file=path.join(root,CONFIG),client=flags['--client'];
+  if(flags['--paths']!==undefined&&(command!=='plan'||!['absolute','relative'].includes(flags['--paths'])))throw new Error('--paths requires plan and a value of absolute or relative');
   if(command==='help'||command==='--help') {
     console.log(`agent-shared-resources ${pkg.version}
 
@@ -25,7 +31,8 @@ node bin/ars.mjs trial
 node bin/ars.mjs init
 node bin/ars.mjs resources
 node bin/ars.mjs select --client <id> [--skills a,b|-] [--mcp c,d|-]
-node bin/ars.mjs plan|apply|doctor --client <id> [--resource <name>]
+node bin/ars.mjs plan [--client <id>] [--resource <name>] [--home <directory>] [--paths absolute|relative]
+node bin/ars.mjs apply|doctor --client <id> [--resource <name>]
 node bin/ars.mjs rollback --client <id> [--resource <name>]
 node bin/ars.mjs rollback --resource <name>
 node bin/ars.mjs recover
@@ -60,18 +67,25 @@ No automatic account login, approval changes, global rules, or MCP execution.`);
       existing[key]=value;
     }
     config.clients[client]=existing;
-    // Validate selections without publishing or invoking any runtime.
-    const previous=before;atomic(file,JSON.stringify(config,null,2)+'\n',before);
-    try{new Manager({root,home:flags['--home']??os.homedir()}).plan({client});}
-    catch(error){atomic(file,previous,fs.readFileSync(file,'utf8'));throw error;}
+    // Validate in memory. Never persist an invalid selection or restore over
+    // another writer's manifest when validation fails.
+    new Manager({root,home:flags['--home']??os.homedir(),config}).plan({client});
+    atomic(file,JSON.stringify(config,null,2)+'\n',before);
     console.log(JSON.stringify({ok:true,client,selection:existing,nativeFilesChanged:false}));
   } else {
     if(!['plan','apply','doctor','rollback','recover'].includes(command))throw new Error('Unknown command');
+    if(command==='recover'&&(flags['--client']!==undefined||flags['--resource']!==undefined))throw new Error('recover resumes the whole pending transaction; client/resource filters are not supported');
     if(command==='rollback'&&!client&&!flags['--resource'])throw new Error('rollback requires --client or --resource to avoid blanket removal');
     if(['--skills','--mcp'].some(k=>flags[k]!==undefined))throw new Error('Use select to change resource lists');
-    if(flags['--resource']&&!nameOK(flags['--resource']))throw new Error('Invalid resource filter');
+    if(flags['--resource']!==undefined&&!nameOK(flags['--resource']))throw new Error('Invalid resource filter');
     const manager=new Manager({root,home:flags['--home']??os.homedir()});
-    const result=manager[command]({client,resource:flags['--resource']});
-    console.log(JSON.stringify(result,null,2));if(!result.ok)process.exitCode=1;
+    const scope={client,resource:flags['--resource']};
+    const result=command==='plan'
+      ? manager.plan(scope,{includeConflicts:true,relativePaths:flags['--paths']==='relative'})
+      : manager[command](scope);
+    const output=JSON.stringify(result,null,2);
+    if(command==='plan'&&!result.ok)console.error(output);
+    else console.log(output);
+    if(!result.ok)process.exitCode=1;
   }
 } catch(error) {console.error(JSON.stringify({ok:false,error:error.message}));process.exitCode=1;}

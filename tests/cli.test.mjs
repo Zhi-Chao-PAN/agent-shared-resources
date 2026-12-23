@@ -29,3 +29,10 @@ test('CLI does not perform a blanket rollback',()=>{
   const result=spawnSync(process.execPath,[path.join(root,'bin/ars.mjs'),'rollback'],{encoding:'utf8'});
   assert.equal(result.status,1);assert.match(result.stderr,/requires --client/);
 });
+
+for(const flag of ['--client','--resource'])test('recover rejects unsupported scope before reading configuration: '+flag,()=>{
+  const value=flag==='--client'?'qoder-cn':'demo-skill';
+  const result=spawnSync(process.execPath,[path.join(root,'bin/ars.mjs'),'recover',flag,value],{encoding:'utf8'});
+  assert.equal(result.status,1);
+  assert.match(result.stderr,/recover resumes the whole pending transaction/);
+});
