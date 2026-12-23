@@ -10,7 +10,7 @@
 |---|---|---|
 | Notion | 官方 hosted MCP + mcp-remote 0.14.3 | 使用者在官方页面 OAuth，自行选择范围 |
 | Linear | 官方 hosted MCP + mcp-remote 0.14.3 | 使用者在官方页面 OAuth，保留客户端写入确认 |
-| Context7 | @upstash/context7-mcp 4.4.1 | 默认匿名，服务端额度依其规则 |
+| Context7 | @upstash/context7-mcp 4.9.19 | 默认匿名，服务端额度依其规则 |
 | Exa | 官方 hosted MCP + mcp-remote 0.14.3 | 匿名有额度限制，不做绕过或自动付费 |
 | Playwright | @playwright/mcp 0.0.83 | 可选的 headless / isolated 浏览器，不读取你的常用浏览器 profile |
 | GitHub | 官方 github-mcp-server 2.0.2 | 单独安装官方二进制并核对 SHA-256；复用自己的 gh 登录 |
@@ -25,6 +25,12 @@ Notion、Linear 的 canonical endpoint 分别固定为 `https://mcp.notion.com/m
 OAuth 的 client、scope、工作区策略或并发刷新行为由上游决定，失效时使用官方流程重新授权。不要复制作者的缓存或把 token 放进 Git。多人、多租户、多台机器分别管理授权，不把“共用入口”理解为跨用户共用凭据。mcp-remote 自己的缓存/跨进程行为见[上游文档](https://github.com/punkpeye/mcp-remote)。
 
 业务工具可以提供读写能力。授权连接不代表批准任意业务写入，也不改变客户端原有确认方式。以账号自查、团队列表、公开文档读取等最小只读操作验收，不用创建/删除业务数据来测试。
+
+## 核对安装版本
+
+升级此仓库后，在 `runtimes/` 重新执行 `npm ci --ignore-scripts`。启动器核对已安装的包名、版本、服务目录记录和 CLI 的实际文件位置。指定 `runtime.nodeModules` 时同样使用仓库固定的版本。自定义目录应由你本人管理，启动器不会对已安装的每个文件做哈希验证。
+
+在仓库根目录运行 `node --test tests/optional-runtimes.test.mjs`，可用临时目录中的替身检查版本漂移、越界入口与错误消息。测试不读取实际客户端配置，也不需要登录服务。检查依赖时单独执行 `npm --prefix runtimes audit`，根目录的锁文件不包含这些包。
 
 ## GitHub
 
