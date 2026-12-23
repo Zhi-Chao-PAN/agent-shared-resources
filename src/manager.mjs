@@ -24,6 +24,7 @@ export class Manager {
     this.root=fs.realpathSync(root);this.home=fs.realpathSync(home);this.platform=platform;
     this.stateDir=path.join(this.home,'.agent-shared-resources');this.stateFile=path.join(this.stateDir,'state.json');
     // A proposed manifest can be validated before its single optimistic commit.
+    this.manifestOnDisk=config===undefined;
     this.config=config===undefined?JSON.parse(fs.readFileSync(path.join(this.root,CONFIG),'utf8')):structuredClone(config);
     allowed(this.config,['version','clients','skills','servers','runtime'],'config');
     if(this.config.version!==1)throw new Error('Unsupported config version');
@@ -127,7 +128,7 @@ export class Manager {
       const current=get(parse(doc.after,layout),layout,row.name,keys);
       const key=this.key(row),owned=state.records[key];
       if(remove) {
-        if(!equal(current,value))throw new Error('Owned entry changed; rollback refused: '+row.resource);
+        if(!equal(current,value))throw new ResourceConflict('Owned entry changed; rollback refused: '+row.resource);
         doc.after=transform(doc.after,layout,row.name,keys,value,{remove:true});delete records[key];
       } else {
         if(owned&&!equal(owned.value,value))throw new ResourceConflict('Resource changed: rollback this resource before republishing');
@@ -143,7 +144,7 @@ export class Manager {
     const skillEntry=(row,digest,source,remove)=>{
       this.target(row.path);const before=tree(row.path),key=this.key(row),owned=state.records[key];
       if(remove) {
-        if(before!==digest)throw new Error('Owned skill changed; rollback refused: '+row.name);
+        if(before!==digest)throw new ResourceConflict('Owned skill changed; rollback refused: '+row.name);
         operations.push({kind:'skill',path:row.path,before,after:null});delete records[key];
       } else {
         if(before!==null&&before!==digest)throw new ResourceConflict('Skill differs; private edits preserved. Rollback an owned old version before republishing: '+row.name);
@@ -160,8 +161,8 @@ export class Manager {
     };
     if(rollback) {
       for(const row of Object.values(state.records))if(this.selected(row.client,row.resource,scope)) {
-        if(row.kind==='config')fileEntry(row,row.layout,row.keys,row.value,true);
-        else skillEntry(row,row.digest,row.source,true);
+        if(row.kind==='config')inspect(fileEntry,row,row.layout,row.keys,row.value,true);
+        else inspect(skillEntry,row,row.digest,row.source,true);
       }
     } else for(const [id,c] of Object.entries(this.config.clients??{})) {
       if(scope.client&&scope.client!==id)continue;
@@ -181,16 +182,25 @@ export class Manager {
     for(let i=0;i<paths.length;i++)for(let j=i+1;j<paths.length;j++)if(overlaps(paths[i],paths[j]))throw new Error('Overlapping publication targets');
     const blocked=entries.find(entry=>entry.action==='conflict');
     if(blocked)return {operations:[],entries,error:blocked.reason};
-    return {operations,records,entries,rollback};
+    // Describe the exact review scope, including all selected config snapshots.
+    // Keep native bytes and receipt contents in memory, out of the CLI report.
+    const planId=hash(JSON.stringify({
+      version:1,home:this.home,rollback,client:scope.client??null,resource:scope.resource??null,
+      entries,operations,records,configs:[...files.values()].map(file=>[file.path,hash(file.before)]),
+    }));
+    return {operations,records,entries,rollback,planId};
   }
-  plan(scope={}, {includeConflicts=false,relativePaths=false}={}) {
-    const plan=this.prepare(scope,false,includeConflicts);
-    const report={ok:!plan.error,changes:plan.operations.length,entries:plan.entries,scope:'Files only; no server, account or model calls'};
+  plan(scope={}, {includeConflicts=false,relativePaths=false,operation='apply'}={}) {
+    if(!['apply','rollback'].includes(operation))throw new Error('Invalid plan operation');
+    if(operation==='rollback'&&!scope.client&&!scope.resource)throw new Error('Rollback preview requires --client or --resource');
+    const plan=this.prepare(scope,operation==='rollback',includeConflicts);
+    const report={ok:!plan.error,operation,changes:plan.operations.length,entries:plan.entries,scope:'Files only; no server, account or model calls'};
     if(relativePaths) {
       report.pathBase='home';
       report.entries=plan.entries.map(entry=>({...entry,path:path.relative(this.home,entry.path).split(path.sep).join('/')}));
     }
     if(plan.error)report.error=plan.error;
+    else report.planId=plan.planId;
     return report;
   }
   withLock(fn) {
@@ -280,9 +290,17 @@ export class Manager {
     state.records=pending.records;state.pending=null;this.save(state);
     return {ok:true,changes:pending.operations.length,transaction:pending.id,backups:path.join(this.stateDir,'backups')};
   }
-  apply(scope={},rollback=false) {
+  apply(scope={},rollback=false,expectedPlan) {
     return this.withLock(()=>{
-      const plan=this.prepare(scope,rollback);if(!plan.operations.length)return {ok:true,changes:0};
+      if(expectedPlan!==undefined&&this.manifestOnDisk) {
+        const current=JSON.parse(fs.readFileSync(path.join(this.root,CONFIG),'utf8'));
+        if(!equal(current,this.config))throw new Error('Manifest changed while waiting for the lock. Review a new plan.');
+      }
+      const plan=this.prepare(scope,rollback);
+      if(expectedPlan!==undefined&&expectedPlan!==plan.planId) {
+        throw new Error('Plan changed. Review a new plan for this operation and scope.');
+      }
+      if(!plan.operations.length)return {ok:true,changes:0};
       const {state}=this.state();state.pending={id:crypto.randomUUID(),operations:plan.operations,records:plan.records};this.save(state);
       return this.finish(state);
     });
@@ -291,7 +309,7 @@ export class Manager {
     if(Object.values(scope).some(value=>value!==undefined))throw new Error('recover resumes the whole pending transaction; client/resource filters are not supported');
     return this.withLock(()=>this.finish(this.state().state));
   }
-  rollback(scope={}) {return this.apply(scope,true);}
+  rollback(scope={},expectedPlan) {return this.apply(scope,true,expectedPlan);}
   doctor(scope={}) {
     const plan=this.plan(scope);return {...plan,ok:plan.changes===0,scope:'File contents and native declarations only; verify actual model calls separately'};
   }

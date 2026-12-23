@@ -23,6 +23,8 @@ Run `npm ci --ignore-scripts`, then `node bin/ars.mjs trial`. The real manager e
 
 To see which files would change, which already match and which would block publication, run the [preview-only example with a temporary home](docs/trial.md#preview-three-synthetic-files).
 
+Review both directions with `plan` and `plan --operation rollback --client claude`. Pass the reviewed `planId` to `apply` or `rollback` via `--expect-plan` to stop if the proposed changes drift. [Try the four commands](docs/trial.md#review-an-apply-or-rollback-before-writing).
+
 ## What it does
 
 - **One library, many agents.** Select Skills and MCP servers per client from a single local manifest.

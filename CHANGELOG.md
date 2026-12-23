@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview scoped rollbacks and optionally bind an apply or rollback to a reviewed plan ID.
+
 - Refuse native writes into selected or recorded Skill source trees, including scoped publication and recovery.
 - Check target overlap against existing and pending ownership, including scoped operations and portable case/Unicode aliases; protect manager-state aliases.
 - Build each native config plan from one snapshot so concurrent edit/revert cannot create an internally inconsistent pending transaction.

@@ -23,6 +23,8 @@
 
 想先看哪些文件将新增、哪些已有相同内容、哪些有冲突，可以运行[临时目录预检示例](docs/trial.md#preview-three-synthetic-files)。
 
+先用 `plan` 预览发布，用 `plan --operation rollback --client claude` 查看将移除的自有条目。核对后，给 `apply` 或 `rollback` 加上 `--expect-plan` 和相应的 `planId`。如果文件或操作范围已经改变，工具会停止写入。[查看完整示例](docs/trial.md#review-an-apply-or-rollback-before-writing)。
+
 ## 它做什么
 
 - **一份源库，多个 Agent。** 用一份本地清单为每个客户端选择 Skills 和 MCP。

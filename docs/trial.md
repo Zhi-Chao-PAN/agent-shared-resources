@@ -114,3 +114,37 @@ Report the package/Node/OS versions, client version, adapter, whether trial/plan
 接入真实客户端时，只选一个已审查的 Skill，按兼容矩阵确认路径，先看 `plan`，再决定是否 `apply`。已有清单不要删除重建。发布后分别记录：文件检查通过、客户端发现成功、实际调用成功。三件事不要混为一谈。真实调用可能消耗你自己的模型额度。
 
 反馈请说明哪里卡住、是否需要额外指导、撤销是否保留了其他设置。GitHub issue 公开可见，请先脱敏；未测试的步骤直接写“未测试”。
+
+## Review an apply or rollback before writing
+
+Run the following after selecting a Skill in a disposable home. Keep the same
+home, client and resource filters for the preview and the write. Each successful
+preview has a `planId`. Inspect every entry, then replace `<apply-id>` with that
+value. Preview the removal separately and use its own ID for the final command.
+
+```sh
+node bin/ars.mjs plan --client claude --paths relative
+node bin/ars.mjs apply --client claude --expect-plan "<apply-id>"
+node bin/ars.mjs plan --operation rollback --client claude --paths relative
+node bin/ars.mjs rollback --client claude --expect-plan "<rollback-id>"
+```
+
+A rollback preview inspects the receipt, so it includes owned entries that
+have since been deselected. Identical entries that predate publication remain
+outside your receipt. Use `--resource` to narrow either preview and its write.
+Rollback always needs a client or resource filter.
+
+- An entry describes one resource. Several entries may change the same file,
+  so the number of file changes can be smaller.
+- If any entry conflicts, the preview exits 1, writes the report to stderr
+  with zero applicable changes, and omits the ID. Inspect private edits
+  locally. Structural errors such as invalid JSON stop the preview immediately.
+- With `--expect-plan`, the writer recomputes the plan under the publication
+  lock. A changed scope, target snapshot, proposed write or resulting receipt
+  invalidates the review. Re-run the preview and check the differences.
+  `--paths` changes only display. Omitting `--expect-plan` keeps the original
+  apply and rollback behavior.
+- Treat IDs as local change detectors. They confer no permissions, do not
+  expire, and cannot prevent another process from editing a file after the
+  check. Per-write checks and interrupted transaction recovery still apply.
+  The writer may create the manager's lock directory even on refusal.

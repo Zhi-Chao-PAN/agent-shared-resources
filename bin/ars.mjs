@@ -13,7 +13,7 @@ const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8'));
 const [command='help',...args]=process.argv.slice(2),flags={};
 try {
   for(let i=0;i<args.length;i+=2) {
-    if(!['--client','--resource','--skills','--mcp','--home','--paths'].includes(args[i])||args[i+1]===undefined)throw new Error('Invalid flag/value');
+    if(!['--client','--resource','--skills','--mcp','--home','--paths','--operation','--expect-plan'].includes(args[i])||args[i+1]===undefined)throw new Error('Invalid flag/value');
     if(Object.hasOwn(flags,args[i]))throw new Error('Duplicate flag');flags[args[i]]=args[i+1];
   }
   if(flags['--client']!==undefined&&!Object.hasOwn(CLIENTS,flags['--client']))throw new Error('Unknown client');
@@ -24,6 +24,9 @@ try {
   }
   const file=path.join(root,CONFIG),client=flags['--client'];
   if(flags['--paths']!==undefined&&(command!=='plan'||!['absolute','relative'].includes(flags['--paths'])))throw new Error('--paths requires plan and a value of absolute or relative');
+  const operation=flags['--operation']??'apply',expectedPlan=flags['--expect-plan'];
+  if(flags['--operation']!==undefined&&(command!=='plan'||!['apply','rollback'].includes(operation)))throw new Error('--operation requires plan and a value of apply or rollback');
+  if(expectedPlan!==undefined&&(!['apply','rollback'].includes(command)||!/^[a-f0-9]{64}$/.test(expectedPlan)))throw new Error('--expect-plan requires apply or rollback and a 64-character plan ID');
   if(command==='help'||command==='--help') {
     console.log(`agent-shared-resources ${pkg.version}
 
@@ -31,10 +34,11 @@ node bin/ars.mjs trial
 node bin/ars.mjs init
 node bin/ars.mjs resources
 node bin/ars.mjs select --client <id> [--skills a,b|-] [--mcp c,d|-]
-node bin/ars.mjs plan [--client <id>] [--resource <name>] [--home <directory>] [--paths absolute|relative]
-node bin/ars.mjs apply|doctor --client <id> [--resource <name>]
-node bin/ars.mjs rollback --client <id> [--resource <name>]
-node bin/ars.mjs rollback --resource <name>
+node bin/ars.mjs plan [--operation apply|rollback] [--client <id>] [--resource <name>] [--home <directory>] [--paths absolute|relative]
+node bin/ars.mjs apply [--client <id>] [--resource <name>] [--expect-plan <planId>]
+node bin/ars.mjs doctor [--client <id>] [--resource <name>]
+node bin/ars.mjs rollback --client <id> [--resource <name>] [--expect-plan <planId>]
+node bin/ars.mjs rollback --resource <name> [--expect-plan <planId>]
 node bin/ars.mjs recover
 node bin/ars.mjs clients
 
@@ -80,9 +84,11 @@ No automatic account login, approval changes, global rules, or MCP execution.`);
     if(flags['--resource']!==undefined&&!nameOK(flags['--resource']))throw new Error('Invalid resource filter');
     const manager=new Manager({root,home:flags['--home']??os.homedir()});
     const scope={client,resource:flags['--resource']};
-    const result=command==='plan'
-      ? manager.plan(scope,{includeConflicts:true,relativePaths:flags['--paths']==='relative'})
-      : manager[command](scope);
+    let result;
+    if(command==='plan')result=manager.plan(scope,{operation,includeConflicts:true,relativePaths:flags['--paths']==='relative'});
+    else if(command==='apply')result=manager.apply(scope,false,expectedPlan);
+    else if(command==='rollback')result=manager.rollback(scope,expectedPlan);
+    else result=manager[command](scope);
     const output=JSON.stringify(result,null,2);
     if(command==='plan'&&!result.ok)console.error(output);
     else console.log(output);
